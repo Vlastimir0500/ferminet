@@ -1,0 +1,48 @@
+name: validate
+on:
+  push:
+    branches: ['validate/**']
+permissions:
+  contents: read
+jobs:
+  before-after:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {branch: fix-kpoints-general-lattice, src: ferminet/pbc/envelopes.py, test: ferminet/pbc/tests/envelopes_test.py}
+          - {branch: fix-density-burn-in, src: ferminet/observables.py, test: ferminet/tests/observables_test.py}
+          - {branch: fix-density-spin-polarized, src: ferminet/density.py, test: ferminet/tests/density_test.py}
+    steps:
+      - uses: actions/checkout@v6
+        with: {ref: '${{ matrix.branch }}', fetch-depth: 2}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -e '.[testing]'
+      - name: before the fix (must fail)
+        run: |
+          git checkout -q HEAD~1 -- ${{ matrix.src }}
+          if python -m pytest -q ${{ matrix.test }}; then echo "BEFORE=PASSED (unexpected)"; exit 1; else echo "BEFORE=FAILED (expected)"; fi
+          git checkout -q HEAD -- ${{ matrix.src }}
+      - name: after the fix
+        run: python -m pytest -q ${{ matrix.test }}
+      - name: lint
+        if: always()
+        run: flake8 ${{ matrix.src }} ${{ matrix.test }}; pylint --fail-under 9.5 ${{ matrix.src }} ${{ matrix.test }}
+  suite:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, fix-kpoints-general-lattice, fix-density-burn-in, fix-density-spin-polarized]
+        part: ['ferminet/pbc ferminet/utils', 'ferminet/tests --ignore=ferminet/tests/excited_test.py']
+    steps:
+      - uses: actions/checkout@v6
+        with: {ref: '${{ matrix.branch }}'}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -e '.[testing]' pytest-xdist
+      - run: python -m pytest -q -n 4 ${{ matrix.part }}

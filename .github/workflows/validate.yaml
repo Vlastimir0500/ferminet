@@ -1,0 +1,22 @@
+name: validate-train
+on:
+  push:
+    branches: ['validate/**']
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        branch: [main, fix-kpoints-general-lattice, fix-density-burn-in, fix-density-spin-polarized]
+        jax: ['0.7.2']
+    steps:
+      - uses: actions/checkout@v6
+        with: {ref: '${{ matrix.branch }}'}
+      - uses: actions/setup-python@v6
+        with: {python-version: '3.12'}
+      - run: pip install -q -e '.[testing]' pytest-xdist 'jax==${{ matrix.jax }}' 'jaxlib==${{ matrix.jax }}'
+      - run: python -m pytest -q -n 4 ferminet/tests/train_test.py
